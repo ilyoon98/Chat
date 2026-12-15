@@ -123,10 +123,11 @@ h1 em { font-style: normal; color: var(--gold); }
 .meal-all summary::after { content: '펼치기 ▾'; margin-left: auto; font-size: 13px; color: var(--muted); } .meal-all[open] summary::after { content: '접기 ▴'; }
 .meal-all > input { width: 100%; margin: 8px 0 4px; }
 .meal-filter { display: grid; gap: 6px; margin-top: 12px; }
-.meal-filter .fr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.meal-filter .fr > span { width: 34px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.meal-filter .fr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; position: relative; padding-left: 38px; }
+.meal-filter .fr > span { position: absolute; left: 0; top: 5px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
 .meal-filter button { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--sunk); color: var(--ink); cursor: pointer; }
 .meal-filter button[aria-pressed=true] { background: var(--gold); color: var(--on-gold); border-color: transparent; font-weight: 700; }
+@media (min-width: 960px) { .meal-filter button { padding-inline: 7px; } }
 .meal-filter .clear { border-style: dashed; color: var(--muted); }
 .meal-all h4 { margin: 14px 0 6px; font-size: 14px; } .meal-all h4 small { color: var(--muted); font-weight: 500; }
 .mchips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -139,6 +140,18 @@ h1 em { font-style: normal; color: var(--gold); }
 .pinball { width: min(100%, 360px); } .pinball svg { width: 100%; display: block; }
 /* 오늘 뭐 하지? 룰렛: 돌림판 위 가운데 화살표가 가리키는 칸이 결과예요 */
 .pick-wrap { display: grid; justify-items: center; gap: 14px; }
+#g-meal .pick-wrap { grid-template-columns: minmax(0, 1fr); }
+#g-meal .card + .card { margin-top: 0; }
+#mealSpin { width: min(100%, 300px); }
+#mealNote { text-align: center; }
+#mealRes { max-width: 100%; overflow-wrap: anywhere; }
+#mealUnlock { margin-left: 8px; }
+@media (min-width: 820px) {
+  #g-meal .pick-wrap { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto; align-content: center; align-items: center; gap: 14px 24px; padding-inline: 12px; }
+  #mealBoard { grid-column: 2; grid-row: 1 / 5; width: min(100%, 340px); }
+  #mealReels { align-self: end; }
+  #mealSpin { align-self: start; }
+}
 .wheel { position: relative; width: min(300px, 78vw); aspect-ratio: 1; }
 .wheel svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 8px 24px rgba(0, 0, 0, .35)); }
 .wheel .ptr { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 13px solid transparent; border-right: 13px solid transparent; border-top: 24px solid var(--ink); z-index: 1; }
@@ -720,7 +733,7 @@ li.match.picked { outline: 2px solid var(--bad); outline-offset: -2px; }
       <h2>🍚 밥 뭐 먹지? <span class="r" id="mealMeta"></span></h2>
       <div class="pick-wrap">
         <div class="slots" id="mealReels"></div>
-        <p class="meal-cnt" id="mealPick"></p>
+        <div class="meal-cnt"><span id="mealPick" aria-live="polite"></span><button type="button" class="linkbtn" id="mealUnlock" hidden>모두 풀기</button></div>
         <div class="pinball" id="mealBoard"></div>
         <div class="pick-res" id="mealRes" aria-live="polite"></div>
         <button class="btn gold" id="mealSpin">🎰 돌리기</button>
@@ -925,7 +938,8 @@ li.match.picked { outline: 2px solid var(--bad); outline-offset: -2px; }
 
 <script src="https://cdn.jsdelivr.net/npm/ably@2.29.0/build/ably.min.js" id="ablyLib" async></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js" async></script>
-<script>
+<script type="module">
+import { MEAL_REELS, MEAL_ICON, mealFits, mealKey, mealHeat, mergeMeals, mealRound } from './meals.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // 효과(움직임·색종이)는 이 사이트 설정으로 켜고 꺼요(기본 켜짐, 오른쪽 위 ✨ 버튼, 이 기기에 기억).
@@ -1147,7 +1161,7 @@ function enterRoom(id) {
   saveLocal(); renderAll(); pull(true);
 }
 function leaveRoom() {
-  S.roomOpen = false; S.room = null; S.current = null; S.selected = new Set(); S.draft = null; S.presence = []; S.boards = {}; S.meal = null; mealSeen = undefined; mealShown = null; bver = null;
+  S.roomOpen = false; S.room = null; S.current = null; S.selected = new Set(); S.draft = null; S.presence = []; S.boards = {}; S.meal = null; mealSeen = undefined; mealShown = mealLocal; bver = null;
   history.replaceState(null, '', location.pathname + location.hash); saveLocal();
 }
 // 명단은 바로 화면에 반영하고, 서버가 거절하면 서버 상태로 되돌려요.
@@ -2929,64 +2943,7 @@ $('#pickRes').addEventListener('click', e => { const b = e.target.closest('[data
 // 슬롯 세 칸(종류·나라·맵기)이 돌다가 멈추면, 그 조건에 맞는 메뉴들 칸으로 공이 핀볼처럼 튕기며 떨어져서 메뉴가 정해져요.
 // 칸을 누르면 그 값으로 잠가요(🔒, 이 기기에만). 방에 들어가 있으면 마지막 메뉴는 서버가 뽑고(spinMeal), 같은 방 화면이 같은 슬롯·같은 공 길로 같이 돌아요.
 // 공 길과 슬롯 줄은 결과 시각(t)으로 정해지는 난수라서 어느 화면에서나 똑같이 움직여요.
-const MEAL_REELS = [['밥', '면', '국물', '빵', '분식', '요리'], ['한식', '중식', '일식', '양식', '기타'], ['매운 거', '안 매운 거']];
-const MEAL_ICON = { 밥: '🍚', 면: '🍜', 국물: '🥘', 빵: '🍞', 분식: '🍢', 요리: '🍖', 한식: '🍲', 중식: '🥟', 일식: '🍣', 양식: '🍝', 기타: '🌏', '매운 거': '🌶️', '안 매운 거': '😌' };
-// [메뉴, 종류, 나라, 매움(1)]. 종류·나라가 여러 개면 띄어 써요(예: 돼지국밥은 '밥 국물'이라 밥에도 국물에도 나와요).
-// 지금 메뉴에 친구들이 모은 음식 목록(FoodList)에서 식사로 먹을 만한 것을 합쳤어요. 간식·비슷한 변형·상품명은 뺐어요.
-const MEALS = [
-  // 밥 43개
-  ['오징어덮밥', '밥', '한식', 1], ['육회비빔밥', '밥', '한식', 1], ['꼬막비빔밥', '밥', '한식', 1], ['김치볶음밥', '밥', '한식', 1], ['비빔밥', '밥', '한식', 0], ['김밥', '밥 분식', '한식', 0],
-  ['간장계란밥', '밥', '한식', 0], ['돼지국밥', '밥 국물', '한식', 0], ['순대국밥', '밥 국물', '한식', 0], ['콩나물국밥', '밥 국물', '한식', 0], ['참치김밥', '밥 분식', '한식', 0], ['치킨마요덮밥', '밥', '한식', 0],
-  ['꼬마김밥', '밥 분식', '한식', 0], ['밥버거', '밥', '한식', 0], ['마파두부밥', '밥', '중식', 1], ['짬뽕밥', '밥 국물', '중식', 1], ['고추잡채밥', '밥', '중식', 1], ['볶음밥', '밥', '중식', 0],
-  ['짜장밥', '밥', '중식', 0], ['잡채밥', '밥', '중식', 0], ['새우볶음밥', '밥', '중식', 0], ['매운 카레', '밥', '일식', 1], ['매운 규동', '밥', '일식', 1], ['규동', '밥', '일식', 0],
-  ['초밥', '밥', '일식', 0], ['텐동', '밥', '일식', 0], ['카레라이스', '밥', '일식', 0], ['마제덮밥', '밥', '일식', 0], ['후토마키', '밥', '일식', 0], ['연어초밥', '밥', '일식', 0],
-  ['연어덮밥', '밥', '일식', 0], ['가츠동', '밥', '일식', 0], ['유부초밥', '밥', '일식', 0], ['매콤 리조또', '밥', '양식', 1], ['케이준 치킨 라이스', '밥', '양식', 1], ['오므라이스', '밥', '양식', 0],
-  ['리조또', '밥', '양식', 0], ['인도 커리', '밥', '기타', 1], ['팟카파오', '밥', '기타', 1], ['비리야니', '밥', '기타', 1], ['나시고랭', '밥', '기타', 0], ['포케', '밥', '기타', 0],
-  ['케밥 라이스', '밥', '기타', 0],
-  // 면 52개
-  ['라면', '면 국물', '한식', 1], ['비빔냉면', '면', '한식', 1], ['쫄면', '면', '한식', 1], ['짬뽕라면', '면 국물', '한식', 1], ['불닭볶음면', '면', '한식', 1], ['김치말이국수', '면 국물', '한식', 1],
-  ['비빔국수', '면', '한식', 1], ['카레라면', '면 국물', '한식', 1], ['칼국수', '면 국물', '한식', 0], ['잔치국수', '면 국물', '한식', 0], ['콩국수', '면 국물', '한식', 0], ['잡채', '면 요리', '한식', 0],
-  ['물냉면', '면 국물', '한식', 0], ['해물칼국수', '면 국물', '한식', 0], ['들깨칼국수', '면 국물', '한식', 0], ['수제비', '면 국물', '한식', 0], ['짜파게티', '면', '한식', 0], ['짬뽕', '면 국물', '중식', 1],
-  ['탄탄면', '면 국물', '중식', 1], ['차돌박이짬뽕', '면 국물', '중식', 1], ['짬짜면', '면', '중식', 1], ['냉짬뽕', '면 국물', '중식', 1], ['짜장면', '면', '중식', 0], ['우육면', '면 국물', '중식', 0],
-  ['울면', '면 국물', '중식', 0], ['간짜장', '면', '중식', 0], ['매운 라멘', '면 국물', '일식', 1], ['카레우동', '면 국물', '일식', 1], ['우동', '면 국물', '일식', 0], ['야키소바', '면', '일식', 0],
-  ['돈코츠라멘', '면 국물', '일식', 0], ['쇼유라멘', '면 국물', '일식', 0], ['미소라멘', '면 국물', '일식', 0], ['볶음우동', '면', '일식', 0], ['메밀소바', '면', '일식', 0], ['냉우동', '면', '일식', 0],
-  ['나가사키짬뽕', '면 국물', '일식', 0], ['아라비아타', '면', '양식', 1], ['로제 파스타', '면', '양식', 1], ['알리오올리오', '면', '양식', 0], ['라자냐', '면', '양식', 0], ['라비올리', '면', '양식', 0],
-  ['크림파스타', '면', '양식', 0], ['토마토파스타', '면', '양식', 0], ['봉골레파스타', '면', '양식', 0], ['미트볼파스타', '면', '양식', 0], ['까르보나라', '면', '양식', 0], ['똠얌 누들', '면 국물', '기타', 1],
-  ['미고랭', '면', '기타', 1], ['쌀국수', '면 국물', '기타', 0], ['팟타이', '면', '기타', 0], ['분짜', '면', '기타', 0],
-  // 국물 28개
-  ['김치찌개', '국물', '한식', 1], ['순두부찌개', '국물 요리', '한식', 1], ['부대찌개', '국물 요리', '한식', 1], ['뼈해장국', '국물 요리', '한식', 1], ['육개장', '국물', '한식', 1], ['곱창전골', '국물 요리', '한식', 1],
-  ['짜글이', '국물 요리', '한식', 1], ['해물탕', '국물 요리', '한식', 1], ['꽃게탕', '국물 요리', '한식', 1], ['감자탕', '국물 요리', '한식', 1], ['된장찌개', '국물', '한식', 0], ['갈비탕', '국물 요리', '한식', 0],
-  ['삼계탕', '국물 요리', '한식', 0], ['떡만둣국', '국물 분식', '한식', 0], ['미역국', '국물', '한식', 0], ['청국장', '국물', '한식', 0], ['추어탕', '국물', '한식', 0], ['어묵탕', '국물 분식', '한식', 0],
-  ['꼬리곰탕', '국물', '한식', 0], ['홍합탕', '국물', '한식', 0], ['감자국', '국물', '한식', 0], ['곰탕', '국물 요리', '한식', 0], ['마라탕', '국물 요리', '중식', 1], ['훠궈', '국물 요리', '중식', 1],
-  ['순두부짬뽕', '국물 요리', '중식', 1], ['스키야키', '국물 요리', '일식', 0], ['모츠나베', '국물 요리', '일식', 0], ['밀푀유나베', '국물 요리', '일식', 0],
-  // 빵 18개
-  ['군대리아', '빵', '한식 양식', 0], ['꽃빵 고추잡채', '빵 요리', '중식', 1], ['카츠산도', '빵', '일식', 0], ['핫치킨버거', '빵', '양식', 1], ['싸이버거', '빵', '양식', 1], ['피자', '빵', '양식', 0],
-  ['햄버거', '빵', '양식', 0], ['샌드위치', '빵', '양식', 0], ['토스트', '빵', '양식', 0], ['페퍼로니피자', '빵', '양식', 0], ['데리버거', '빵', '양식', 0], ['길거리토스트', '빵', '양식', 0],
-  ['빅맥', '빵', '양식', 0], ['수제버거', '빵', '양식', 0], ['타코', '빵', '기타', 1], ['부리토', '빵', '기타', 1], ['케밥', '빵', '기타', 0], ['반미', '빵', '기타', 0],
-  // 분식 18개
-  ['떡볶이', '분식', '한식', 1], ['김치전', '분식', '한식', 1], ['매운 떡꼬치', '분식', '한식', 1], ['김치만두', '분식', '한식', 1], ['로제떡볶이', '분식', '한식', 1], ['엽기떡볶이', '분식', '한식', 1],
-  ['파전', '분식', '한식', 0], ['고기만두', '분식', '한식', 0], ['물만두', '분식', '한식 중식', 0], ['육전', '분식 요리', '한식', 0], ['감자옹심이', '분식 국물', '한식', 0], ['군만두', '분식', '중식', 0],
-  ['딤섬', '분식', '중식', 0], ['샤오롱바오', '분식', '중식', 0], ['교자', '분식', '중식 일식', 0], ['타코야키', '분식', '일식', 0], ['오코노미야키', '분식 요리', '일식', 0], ['몬자야키', '분식 요리', '일식', 0],
-  // 요리 73개
-  ['제육볶음', '요리', '한식', 1], ['닭갈비', '요리', '한식', 1], ['낙지볶음', '요리', '한식', 1], ['양념게장', '요리', '한식', 1], ['무뼈닭발', '요리', '한식', 1], ['낙곱새', '요리', '한식', 1],
-  ['닭볶음탕', '요리 국물', '한식', 1], ['갈치조림', '요리', '한식', 1], ['고등어조림', '요리', '한식', 1], ['닭강정', '요리 분식', '한식', 1], ['숯불치킨', '요리', '한식', 1], ['두부김치', '요리', '한식', 1],
-  ['오리주물럭', '요리', '한식', 1], ['불족발', '요리', '한식', 1], ['김피탕', '요리', '한식 중식', 1], ['해물찜', '요리', '한식', 1], ['아귀찜', '요리', '한식', 1], ['반반치킨', '요리', '한식', 1],
-  ['물회', '요리 국물', '한식', 1], ['김치찜', '요리', '한식', 1], ['불고기', '요리', '한식', 0], ['보쌈', '요리', '한식', 0], ['간장게장', '요리', '한식', 0], ['오리백숙', '요리 국물', '한식', 0],
-  ['훈제오리', '요리', '한식', 0], ['찜닭', '요리', '한식', 0], ['갈비찜', '요리', '한식', 0], ['소시지야채볶음', '요리', '한식', 0], ['장어구이', '요리', '한식 일식', 0], ['삼겹살', '요리', '한식', 0],
-  ['돔베고기', '요리', '한식', 0], ['떡갈비', '요리', '한식', 0], ['뚝배기불고기', '요리 국물', '한식', 0], ['갈매기살구이', '요리', '한식', 0], ['LA갈비', '요리', '한식', 0], ['조개구이', '요리', '한식', 0],
-  ['돼지불백', '요리', '한식', 0], ['뭉티기', '요리', '한식', 0], ['전기구이통닭', '요리', '한식', 0], ['고등어구이', '요리', '한식', 0], ['쪽갈비', '요리', '한식', 0], ['마라샹궈', '요리', '중식', 1],
-  ['깐풍기', '요리', '중식', 1], ['마파두부', '요리', '중식', 1], ['마라롱샤', '요리', '중식', 1], ['탕수육', '요리', '중식', 0], ['베이징덕', '요리', '중식', 0], ['동파육', '요리', '중식', 0],
-  ['양꼬치', '요리', '중식', 0], ['크림새우', '요리', '중식', 0], ['돈가스', '요리', '일식', 0], ['야키토리', '요리', '일식', 0], ['생선가스', '요리', '일식 양식', 0], ['치즈카츠', '요리', '일식', 0],
-  ['규카츠', '요리', '일식', 0], ['야키니쿠', '요리', '일식', 0], ['가라아게', '요리', '일식', 0], ['우설구이', '요리', '일식', 0], ['덴푸라', '요리 분식', '일식', 0], ['샤브샤브', '요리 국물', '일식', 0],
-  ['매운 치킨', '요리', '한식', 1], ['버팔로윙', '요리', '양식', 1], ['함박스테이크', '요리', '양식', 0], ['스테이크', '요리', '양식', 0], ['치킨', '요리', '한식', 0], ['감바스', '요리', '양식', 0],
-  ['찹스테이크', '요리', '양식', 0], ['바비큐폭립', '요리', '양식', 0], ['연어스테이크', '요리', '양식', 0], ['비프웰링턴', '요리', '양식', 0], ['오믈렛', '요리', '양식', 0], ['푸팟퐁커리', '요리', '기타', 0],
-  ['슈하스코', '요리', '기타', 0],
-];
-// 조건(비어 있으면 아무거나)에 맞는 메뉴
-const mealFits = (m, k, c, sp) => (!k || m[1].split(' ').includes(k)) && (!c || m[2].split(' ').includes(c)) && (!sp || (m[3] ? '매운 거' : '안 매운 거') === sp);
-// 기본 메뉴 + 친구들이 더한 메뉴(S.meals). 더한 메뉴는 다섯 번째 칸에 { by } 정보가 있어요.
-const allMeals = () => [...MEALS, ...S.meals.map(m => [m.n, m.k, m.c, m.s, m])];
-const mealMatch = (k, c, sp) => allMeals().filter(m => mealFits(m, k, c, sp)).map(m => m[0]);
+const allMeals = () => mergeMeals(S.meals);
 let MEAL_LOCK = [null, null, null]; try { const v = JSON.parse(localStorage.getItem(LS + ':mealLock') || 'null'); if (Array.isArray(v) && v.length === 3) MEAL_LOCK = v.map((x, i) => (MEAL_REELS[i].includes(x) ? x : null)); } catch {}
 const saveMealLock = () => { try { localStorage.setItem(LS + ':mealLock', JSON.stringify(MEAL_LOCK)); } catch {} };
 let mealSeen, mealBusy = false, mealLocal = null, mealShown = null, mealLanded = 0;
@@ -2998,8 +2955,8 @@ function drawReels(vals, spinning) {
   if (!spinning && document.activeElement?.matches?.('#mealReels select')) return; // 고르는 중엔 그대로
   const NAME = ['종류', '나라', '맵기'];
   $('#mealReels').innerHTML = MEAL_REELS.map((list, k) => {
-    const v = spinning ? vals[k] : MEAL_LOCK[k] ?? vals?.[k] ?? list[0]; // 고른 조건이 있으면 그 값을 보여줘요(도는 중엔 결과)
-    return `<div class="reelcol"><div class="reel${MEAL_LOCK[k] ? ' locked' : ''}" aria-label="${NAME[k]} ${esc(v)}"><span class="strip"><span>${MEAL_ICON[v]} ${esc(v)}</span></span>${MEAL_LOCK[k] ? '<i class="lock">🔒</i>' : ''}</div>`
+    const v = spinning ? vals[k] : MEAL_LOCK[k] ?? vals?.[k] ?? NAME[k];
+    return `<div class="reelcol"><div class="reel${MEAL_LOCK[k] ? ' locked' : ''}" aria-label="${v === NAME[k] ? v : NAME[k] + ' ' + esc(v)}"><span class="strip"><span>${MEAL_ICON[v] || ''} ${esc(v)}</span></span>${MEAL_LOCK[k] ? '<i class="lock">🔒</i>' : ''}</div>`
       + `<select class="reelsel${MEAL_LOCK[k] ? ' on' : ''}" data-mpick="${k}" aria-label="${NAME[k]} 고르기"${spinning ? ' disabled' : ''}><option value="">🎲 아무거나</option>${list.map(x => `<option value="${esc(x)}"${MEAL_LOCK[k] === x ? ' selected' : ''}>${MEAL_ICON[x]} ${esc(x)}</option>`).join('')}</select></div>`;
   }).join('');
 }
@@ -3073,10 +3030,12 @@ function dropBall(cands, i, rnd, done, mine) {
   hop();
 }
 function playMeal(m, mine) {
+  const room = S.room;
   mealBusy = true; mealShown = null; renderMeal();
-  const rnd = seeded(m.t);
-  spinReels(m.reels, rnd, () => dropBall(m.cands, m.i, rnd, () => {
-    mealBusy = false; mealShown = m; mealLanded = m.t; drawBoard(m.cands, m.i); renderMeal();
+  spinReels(m.reels, seeded(m.t), () => dropBall(m.cands, m.i, seeded(m.t + 1), () => {
+    mealBusy = false;
+    if (room !== S.room) return renderMeal();
+    mealShown = m; mealLanded = m.t; renderMeal();
     if (mine) sfx('win'); burst($('#mealRes'), 'gold', true);
     setTimeout(() => { if (mealLanded === m.t) mealLanded = 0; }, 1000);
   }, mine), mine);
@@ -3084,38 +3043,39 @@ function playMeal(m, mine) {
 function renderMeal() {
   const m = S.room ? S.meal : mealLocal;
   if (m && S.room && m.t !== mealSeen && !mealBusy) { mealSeen = m.t; return playMeal(m, m.mine); } // 방에 새 결과가 오면 같이 돌아요
+  const shown = !mealBusy ? mealShown : null;
   if (!mealBusy) {
-    drawReels(mealShown?.reels || (m && !mealShown ? m.reels : null), false);
-    if (!$('#mealBoard svg') || mealShown) drawBoard(mealShown?.cands || m?.cands || ['?', '?', '?', '?'], mealShown ? mealShown.i : -1);
+    drawReels(shown?.reels, false);
+    if (shown || !$('#mealBoard .empty-board')) {
+      drawBoard(shown?.cands || ['?', '?', '?', '?', '?'], shown?.i ?? -1);
+      if (!shown) $('#mealBoard svg').classList.add('empty-board');
+    }
   }
-  const shown = !mealBusy ? (mealShown || m) : null;
-  $('#mealSpin').disabled = mealBusy; $('#mealSpin').textContent = mealBusy ? '돌아가는 중…' : shown ? '🎰 다시 돌리기' : '🎰 돌리기';
+  $('#mealSpin').textContent = mealBusy ? '돌아가는 중…' : shown ? '🎰 다시 돌리기' : '🎰 돌리기';
   $('#mealRes').className = 'pick-res' + (shown && mealLanded === shown.t ? ' landed' : '');
   $('#mealRes').innerHTML = mealBusy ? '<div class="res-big">두구두구…</div>' : shown
     ? `<div class="res-big">오늘은 <b>${esc(shown.menu)}</b>!</div><span class="note" style="margin:0">${shown.reels.map(v => `${MEAL_ICON[v]} ${esc(v)}`).join(' · ')}${shown.by ? ` · ${esc(shown.by)}님이 돌렸어요` : ''} · <a class="linkbtn" href="https://map.naver.com/p/search/${encodeURIComponent(shown.menu)}" target="_blank" rel="noopener">📍 근처 찾기</a></span>`
     : '<span class="note" style="margin:0">돌리면 슬롯 세 칸이 멈추고, 공이 떨어진 칸이 오늘 메뉴예요.</span>';
   // 원하는 조건 고르기: 줄마다 '아무거나'면 슬롯이 돌고, 값을 고르면 그 칸은 고정(🔒)돼요. 이 기기에 기억해요.
-  const left = allMeals().filter(m => mealFits(m, ...MEAL_LOCK)).length;
-  $('#mealPick').innerHTML = `${MEAL_LOCK.every(Boolean) ? '다 골랐어요 · 슬롯 없이 바로 공이 떨어져요' : '칸 아래에서 고른 조건은 고정돼요'} · 맞는 메뉴 <b>${left}개</b>`;
+  const meals = allMeals();
+  const left = meals.filter(m => mealFits(m, ...MEAL_LOCK)).length;
+  $('#mealPick').innerHTML = `맞는 메뉴 <b>${left}개</b> · ${!left ? '조건을 하나 풀어 보세요' : left === 1 ? '하나만 남았어요' : MEAL_LOCK.every(Boolean) ? '바로 공이 떨어져요' : '고른 조건은 고정돼요'}`;
+  $('#mealSpin').disabled = mealBusy || !left;
+  $('#mealUnlock').hidden = !MEAL_LOCK.some(Boolean);
+  $('#mealUnlock').disabled = mealBusy;
   $('#mealMeta').textContent = S.room ? `${curRoom()?.name || ''} · 같이 돌려요` : '이 화면에서만';
   $('#mealNote').textContent = !S.room ? '방에 들어가 있으면 같은 방 친구 화면에서도 같이 돌아가요.'
     : !ME.nick ? '닉네임을 정하면 돌릴 수 있어요(맨 위 방 줄). 친구가 돌리면 여기서도 같이 돌아가요.' : '같은 방 친구 화면에서도 같이 돌아가요.';
   const hist = S.room ? S.meal?.hist || [] : [];
   $('#mealHist').innerHTML = hist.map(h => `<li><time>${ago(h.t)}</time><b>${esc(h.menu)}</b><span class="note" style="margin:0">${esc(h.by || '')}</span></li>`).join('')
     || `<li class="note" style="margin:0">${S.room ? '아직 이 방에서 돌린 적이 없어요.' : '방에 들어가 있으면 이 방에서 나온 메뉴가 여기 쌓여요.'}</li>`;
-  renderMealAll();
+  renderMealAll(meals);
 }
 async function mealSpinNow() {
   if (mealBusy) return;
-  // 잠근 값에 맞는 조합 중에서 슬롯 결과를 골라요. 메뉴가 네 개 이상인 조합을 먼저 쓰고, 없으면 두 개 이상인 조합으로 해요.
-  const combos = [];
-  for (const k of MEAL_REELS[0]) for (const c of MEAL_REELS[1]) for (const sp of MEAL_REELS[2]) {
-    if ([k, c, sp].some((v, j) => MEAL_LOCK[j] && MEAL_LOCK[j] !== v)) continue;
-    const ms = mealMatch(k, c, sp); if (ms.length >= 2) combos.push([[k, c, sp], ms]);
-  }
-  const full = combos.filter(x => x[1].length >= 4), pool = full.length ? full : combos;
-  if (!pool.length) return toast('고른 조건에 맞는 메뉴가 모자라요. 한 줄을 "아무거나"로 바꿔 주세요.');
-  const [reels, ms] = pool[rnd(pool.length)], cands = shuffle(ms).slice(0, 5); // 다섯 칸이라야 이름이 가로로 다 보여요
+  const round = mealRound(allMeals(), MEAL_LOCK, rnd);
+  if (!round) return toast('조건을 하나 풀어 보세요.');
+  const { reels, cands } = round;
   if (!S.room) { const i = rnd(cands.length); mealLocal = { t: Date.now(), reels, cands, i, menu: cands[i] }; return playMeal(mealLocal, true); }
   if (!ME.nick) return toast(NEED_NICK);
   $('#mealSpin').disabled = true;
@@ -3146,12 +3106,13 @@ $('#mealFilter').addEventListener('click', e => {
 });
 $('#mealAddKind').innerHTML = MEAL_REELS[0].map(k => `<option>${k}</option>`).join('');
 $('#mealAddLand').innerHTML = MEAL_REELS[1].map(c => `<option>${c}</option>`).join('');
-function renderMealAll() {
-  const ms = allMeals(), q = $('#mealSearch').value.trim().toLowerCase();
+function renderMealAll(ms = allMeals()) {
+  const q = $('#mealSearch').value.trim().toLowerCase();
   $('#mealAllMeta').textContent = `${ms.length}개${S.meals.length ? ` · 친구들이 더한 ${S.meals.length}개` : ''}`;
   if (!$('#mealAll').open) return;
   renderMealFilter();
-  const hit = m => (!q || [m[0], m[1], m[2], m[3] ? '매운' : '안 매운'].join(' ').toLowerCase().includes(q))
+  const query = mealKey(q);
+  const hit = m => (!query || m.slice(0, 3).some(field => mealKey(field).includes(query)) || mealKey(mealHeat(m)).startsWith(query))
     && mealFits(m, MF.k, MF.c, MF.s) && (!MF.mine || !!m[4]);
   const chip = m => {
     const own = m[4] && (m[4].by === ME.nick || canRoster());
@@ -3164,8 +3125,8 @@ function renderMealAll() {
   $('#mealAllBox').innerHTML = groups.map(([k, l]) => `<h4>${MEAL_ICON[k]} ${k} <small>${l.length}</small></h4><div class="mchips">${l.map(chip).join('')}</div>`).join('')
     || `<p class="empty">${q ? `"${esc(q)}"에 맞는 ` : '조건에 맞는 '}메뉴가 없어요. 필터를 풀거나 위에서 더해 보세요.</p>`;
 }
-$('#mealAll').addEventListener('toggle', renderMealAll);
-$('#mealSearch').addEventListener('input', renderMealAll);
+$('#mealAll').addEventListener('toggle', () => renderMealAll());
+$('#mealSearch').addEventListener('input', () => renderMealAll());
 $('#mealAllBox').addEventListener('click', async e => {
   const b = e.target.closest('[data-mdel]'); if (!b) return;
   const name = b.dataset.mdel;
@@ -3178,13 +3139,16 @@ $('#mealAddForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (!ME.nick) return toast(NEED_NICK);
   const name = $('#mealAddName').value.trim().slice(0, 20); if (!name) return toast('메뉴 이름을 적어 주세요.');
-  if (allMeals().some(m => m[0].replace(/\s/g, '') === name.replace(/\s/g, ''))) return toast(`${name}은(는) 이미 있어요. 아래 목록에서 찾아보세요.`);
+  if (allMeals().some(m => mealKey(m[0]) === mealKey(name))) return toast(`${name}은(는) 이미 있어요. 아래 목록에서 찾아보세요.`);
   try {
     await api('addMeal', { name, kinds: [$('#mealAddKind').value], lands: [$('#mealAddLand').value], spicy: $('#mealAddSpicy').value === '1' });
     $('#mealAddName').value = ''; $('#mealSearch').value = ''; sfx('done'); toast(`${name}을(를) 메뉴에 넣었어요! 이제 돌리기에도 나와요.`);
   } catch {}
   renderAll();
 });
+$('#mealUnlock').onclick = () => {
+  MEAL_LOCK = [null, null, null]; mealShown = null; saveMealLock(); renderMeal();
+};
 $('#mealReels').addEventListener('change', e => {
   const sel = e.target.closest('select[data-mpick]'); if (!sel || mealBusy) return;
   MEAL_LOCK[+sel.dataset.mpick] = sel.value || null; saveMealLock(); mealShown = null;
@@ -3628,6 +3592,11 @@ document.addEventListener('click', e => {
 // ---------- 버전 · 패치노트 ----------
 // 커밋해서 올릴 때마다 맨 위에 새 항목을 더해요(규칙은 CLAUDE.md). 오른쪽 위 버전은 맨 위 항목이에요.
 const NOTES = [
+  { v: '1.34.0', d: '2026-12-15', items: [
+    '🍚 밥 뭐 먹지에 메뉴 218개를 더해 총 450개가 됐어요. 구이·튀김·볶음·찜·조림·전골·샐러드·죽과 동남아·인도·멕시코·중동 음식도 골라 보세요.',
+    '조건에 맞는 메뉴가 하나여도 돌릴 수 있어요. 아무거나로 돌리면 모든 메뉴가 같은 확률로 나와요.',
+    'PC에서는 핀볼 옆에 돌리기 버튼이 있어요. 조건을 한 번에 풀려면 “모두 풀기”를 눌러요.',
+  ] },
   { v: '1.33.0', d: '2026-10-24', items: [
     '📖 모든 메뉴: "＋ 메뉴 추가" 칸을 맨 위로 올렸어요.',
     '그 아래에 필터가 생겼어요. 종류·나라·맵기를 하나씩 눌러 거르고(다시 누르면 풀려요), "✨ 친구가 넣은 것만"으로 친구들이 더한 메뉴만 볼 수 있어요. "필터 지우기"로 한 번에 풀고, 고른 필터는 이 기기에 기억해요. 맞는 메뉴 수도 위에 나와요.',

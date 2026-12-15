@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { MEALS, MEAL_REELS, mealKey } from '../meals.js';
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 
 // Vercel Marketplace의 Upstash Redis를 연결하면 아래 환경변수가 자동으로 들어와요.
@@ -291,7 +292,8 @@ async function nickOf(me) {
 const needNick = res => res.status(409).json({ error: 'need_nick' });
 // 밥 뭐 먹지에 친구들이 더한 메뉴: 해시 '메뉴 이름' → { k: 종류(띄어 쓰기), c: 나라, s: 매움(0·1), by: 닉네임, d: 기기id, t }.
 // 기본 메뉴(화면 코드의 MEALS)와 합쳐서 돌리기·모든 메뉴 보기에 같이 나와요. 화면에는 기기id는 안 보내요.
-const MEAL_KINDS = ['밥', '면', '국물', '빵', '분식', '요리'], MEAL_LANDS = ['한식', '중식', '일식', '양식', '기타'], MAX_MEALS = 300;
+const [MEAL_KINDS, MEAL_LANDS] = MEAL_REELS, MAX_MEALS = 300;
+const baseMealKeys = new Set(MEALS.map(m => mealKey(m[0])));
 async function readMeals() {
   return Object.entries((await redis.hgetall(K.meals)) || {}).map(([n, v]) => { const x = parse(v); return x && { n, k: x.k, c: x.c, s: x.s ? 1 : 0, by: x.by || '', t: Number(x.t) || 0 }; })
     .filter(Boolean).sort((a, b) => a.t - b.t);
@@ -655,7 +657,8 @@ export default async function handler(req, res) {
         const kinds = Array.isArray(b.kinds) ? [...new Set(b.kinds.filter(x => MEAL_KINDS.includes(x)))] : [], lands = Array.isArray(b.lands) ? [...new Set(b.lands.filter(x => MEAL_LANDS.includes(x)))] : [];
         if (!name || !kinds.length || !lands.length) return bad(res);
         const all = (await redis.hgetall(K.meals)) || {};
-        if (Object.hasOwn(all, name)) return res.status(409).json({ error: 'meal_dup' });
+        const key = mealKey(name);
+        if (baseMealKeys.has(key) || Object.keys(all).some(n => mealKey(n) === key)) return res.status(409).json({ error: 'meal_dup' });
         if (Object.keys(all).length >= MAX_MEALS) return res.status(409).json({ error: 'meal_full' });
         await redis.hset(K.meals, { [name]: { k: kinds.join(' '), c: lands.join(' '), s: b.spicy ? 1 : 0, by: nk, d: me, t: Date.now() } });
         break;
@@ -675,7 +678,7 @@ export default async function handler(req, res) {
         const nk = await nickOf(me);
         if (!nk) return needNick(res);
         const reels = cleanGames(b.reels, 3), cands = cleanGames(b.cands, 8);
-        if (!reels || reels.length !== 3 || !cands || cands.length < 2) return bad(res);
+        if (!reels || reels.length !== 3 || !cands?.length) return bad(res);
         const prev = await redis.get(RK.meal(room.id)), i = randomInt(cands.length), t = Date.now();
         const hist = [{ menu: cands[i], t, by: nk }, ...(Array.isArray(prev?.hist) ? prev.hist : [])].slice(0, 5);
         await redis.set(RK.meal(room.id), { t, reels, cands, i, menu: cands[i], by: nk, hist });
