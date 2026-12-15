@@ -2,6 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MEALS, MEAL_ICON, MEAL_REELS, mealFits, mealKey, mergeMeals, mealRound } from '../meals.js';
 import { reset, setup, post, get, GUEST } from './helpers.mjs';
+import { mealArt } from '../meal-art.js';
+import { readFile } from 'node:fs/promises';
+
+test('기본 메뉴마다 대표 그림이 있고, 직접 추가한 음식은 종류에 맞춰 보여요', async () => {
+  const used = new Set();
+  for (const [name] of MEALS) {
+    const { sheet, cell } = mealArt(name);
+    assert.ok([1, 2, 3, 4].includes(sheet) && Number.isInteger(cell) && cell >= 0 && cell < 36, name);
+    assert.notDeepEqual({ sheet, cell }, mealArt(''), name);
+    used.add(sheet + ':' + cell);
+  }
+  assert.equal(used.size, 143);
+  assert.deepEqual(mealArt('하가우'), { sheet: 1, cell: 0 });
+  assert.deepEqual(mealArt('우리집샐러드', '샐러드'), mealArt('시저샐러드'));
+  for (const sheet of [1, 2, 3, 4]) {
+    const image = await readFile(new URL(`../meal-${sheet}.webp`, import.meta.url));
+    assert.equal(image.toString('ascii', 8, 12), 'WEBP');
+  }
+});
 
 test('기본 메뉴 이름은 겹치지 않고, 모든 태그에 아이콘과 메뉴가 있어요', () => {
   assert.ok(MEALS.length >= 450);

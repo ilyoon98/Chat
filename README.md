@@ -7,6 +7,7 @@ Vercel에 올리면 링크만 있으면 **로그인 없이 누구나** 같은 �
 ```
 index.html        화면 전체 (팀 섞기, 전적, 분석, 기록)
 meals.js          밥 뭐 먹지 기본 메뉴·태그와 추첨 규칙 (화면과 서버가 목록을 같이 써요)
+meal-art.js       메뉴별 대표 그림 연결 (meal-1.webp ~ meal-4.webp, 각각 6×6칸)
 api/data.js       기록 저장 API (Upstash Redis 사용)
 dev-server.mjs    내 컴퓨터에서 테스트용 (.dev-data.json 파일에 저장, 배포엔 안 씀)
 docs/             기획서·로드맵 (배포엔 안 씀)

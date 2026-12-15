@@ -120,7 +120,7 @@ h1 em { font-style: normal; color: var(--gold); }
 .meal-all summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; list-style: none; }
 .meal-all summary::-webkit-details-marker { display: none; }
 .meal-all summary .ma-title { font-family: var(--display); font-weight: 800; font-size: 17px; white-space: nowrap; }
-.meal-all summary::after { content: '펼치기 ▾'; margin-left: auto; font-size: 13px; color: var(--muted); } .meal-all[open] summary::after { content: '접기 ▴'; }
+.meal-all summary::after { content: '▾'; margin-left: auto; color: var(--muted); } .meal-all[open] summary::after { content: '▴'; }
 .meal-all > input { width: 100%; margin: 8px 0 4px; }
 .meal-filter { display: grid; gap: 6px; margin-top: 12px; }
 .meal-filter .fr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; position: relative; padding-left: 38px; }
@@ -136,21 +136,30 @@ h1 em { font-style: normal; color: var(--gold); }
 .mchip .mdel { font: inherit; font-size: 12px; background: none; border: 0; color: var(--bad); cursor: pointer; padding: 0 0 0 4px; }
 .meal-add { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; gap: 8px; align-items: center; margin: 12px 0 4px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
 @media (max-width: 640px) { .meal-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .meal-add b, .meal-add input { grid-column: 1 / -1; } }
-.meal-cnt { margin: -6px 0 0; text-align: center; font-size: 13px; color: var(--muted); } .meal-cnt b { color: var(--gold); }
+#mealPick { margin-left: 6px; color: var(--gold); font: 700 13px var(--body); }
+#mealMeta { margin-left: auto; }
 .pinball { width: min(100%, 360px); } .pinball svg { width: 100%; display: block; }
 /* 오늘 뭐 하지? 룰렛: 돌림판 위 가운데 화살표가 가리키는 칸이 결과예요 */
 .pick-wrap { display: grid; justify-items: center; gap: 14px; }
 #g-meal .pick-wrap { grid-template-columns: minmax(0, 1fr); }
 #g-meal .card + .card { margin-top: 0; }
-#mealSpin { width: min(100%, 300px); }
-#mealNote { text-align: center; }
-#mealRes { max-width: 100%; overflow-wrap: anywhere; }
-#mealUnlock { margin-left: 8px; }
+.meal-actions { display: flex; gap: 10px; width: min(100%, 360px); }
+#mealSpin { flex: 1; padding-inline: 12px; }
+#mealMap { display: inline-flex; justify-content: center; align-items: center; padding-inline: 14px; background: var(--sunk); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; font-weight: 700; font-size: 15px; text-decoration: none; white-space: nowrap; }
+#mealMap:hover, #mealMap:focus-visible { color: var(--gold); border-color: currentColor; }
+#mealRes { width: 100%; min-height: 152px; gap: 2px; justify-items: center; overflow-wrap: anywhere; }
+#mealArt { width: 112px; aspect-ratio: 1; background-size: 600% 600%; background-repeat: no-repeat; border-radius: 22%; filter: drop-shadow(0 5px 6px #0004); }
+#mealArt.idle { width: 126px; }
+#mealUnlock { text-decoration: none; }
+@media (max-width: 370px) {
+  #mealMap { padding-inline: 8px; font-size: 13px; }
+  #mealSpin { font-size: 16px; }
+}
 @media (min-width: 820px) {
-  #g-meal .pick-wrap { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto; align-content: center; align-items: center; gap: 14px 24px; padding-inline: 12px; }
-  #mealBoard { grid-column: 2; grid-row: 1 / 5; width: min(100%, 340px); }
+  #g-meal .pick-wrap { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto auto; align-items: center; gap: 12px 24px; padding-inline: 12px; }
+  #mealBoard { grid-column: 2; grid-row: 1 / 4; width: min(100%, 340px); }
   #mealReels { align-self: end; }
-  #mealSpin { align-self: start; }
+  .meal-actions { align-self: start; }
 }
 .wheel { position: relative; width: min(300px, 78vw); aspect-ratio: 1; }
 .wheel svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 8px 24px rgba(0, 0, 0, .35)); }
@@ -730,18 +739,26 @@ li.match.picked { outline: 2px solid var(--bad); outline-offset: -2px; }
   <!-- 밥 뭐 먹지: 슬롯(종류·나라·맵기)이 멈추면 그 조건 메뉴들로 공이 떨어져 메뉴가 정해져요. 방에서 돌리면 같은 방 친구 화면에서도 같이 돌아가요. -->
   <section class="game" id="g-meal" role="tabpanel" aria-labelledby="game-meal" hidden>
     <div class="card">
-      <h2>🍚 밥 뭐 먹지? <span class="r" id="mealMeta"></span></h2>
+      <h2>
+        <span>🍚 밥 뭐 먹지? <span id="mealPick" aria-live="polite"></span></span>
+        <button type="button" class="linkbtn" id="mealUnlock" hidden>↺ 모두 풀기</button>
+        <span class="r" id="mealMeta"></span>
+      </h2>
       <div class="pick-wrap">
         <div class="slots" id="mealReels"></div>
-        <div class="meal-cnt"><span id="mealPick" aria-live="polite"></span><button type="button" class="linkbtn" id="mealUnlock" hidden>모두 풀기</button></div>
         <div class="pinball" id="mealBoard"></div>
-        <div class="pick-res" id="mealRes" aria-live="polite"></div>
-        <button class="btn gold" id="mealSpin">🎰 돌리기</button>
+        <div class="pick-res" id="mealRes" aria-live="polite">
+          <div class="res-big" id="mealTitle" hidden></div>
+          <div id="mealArt" aria-hidden="true"></div>
+        </div>
+        <div class="meal-actions">
+          <a id="mealMap" target="_blank" rel="noopener" hidden>📍 근처 찾기</a>
+          <button class="btn gold" id="mealSpin">🎰 돌리기</button>
+        </div>
       </div>
-      <p class="note" id="mealNote"></p>
     </div>
-    <div class="card">
-      <h2>최근 메뉴 <span class="r">이 방</span></h2>
+    <div class="card" id="mealHistory" hidden>
+      <h2>최근 메뉴</h2>
       <ul class="pick-hist" id="mealHist"></ul>
     </div>
     <div class="card">
@@ -749,15 +766,14 @@ li.match.picked { outline: 2px solid var(--bad); outline-offset: -2px; }
         <summary><span class="ma-title">📖 모든 메뉴</span> <span class="r" id="mealAllMeta"></span></summary>
         <form class="meal-add" id="mealAddForm">
           <b>＋ 메뉴 추가</b>
-          <input id="mealAddName" type="text" maxlength="20" placeholder="메뉴 이름 (예: 마라샹궈)" autocomplete="off" aria-label="메뉴 이름">
+          <input id="mealAddName" type="text" maxlength="20" placeholder="메뉴 이름" autocomplete="off" aria-label="메뉴 이름">
           <select id="mealAddKind" aria-label="종류"></select>
           <select id="mealAddLand" aria-label="나라"></select>
           <select id="mealAddSpicy" aria-label="맵기"><option value="0">😌 안 매운 거</option><option value="1">🌶️ 매운 거</option></select>
           <button class="btn small" type="submit">추가</button>
-          <p class="note" style="margin:0;grid-column:1/-1">닉네임을 정한 사람 누구나 넣을 수 있어요. 넣은 메뉴는 바로 돌리기에도 나와요. 지우기는 넣은 사람과 방장이 해요.</p>
         </form>
         <div class="meal-filter" id="mealFilter"></div>
-        <input id="mealSearch" type="text" inputmode="search" placeholder="메뉴 찾기 (예: 짬뽕, 일식, 매운)" autocomplete="off" aria-label="메뉴 찾기">
+        <input id="mealSearch" type="search" placeholder="메뉴 찾기" autocomplete="off" aria-label="메뉴 찾기">
         <div id="mealAllBox"></div>
       </details>
     </div>
@@ -940,6 +956,7 @@ li.match.picked { outline: 2px solid var(--bad); outline-offset: -2px; }
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js" async></script>
 <script type="module">
 import { MEAL_REELS, MEAL_ICON, mealFits, mealKey, mealHeat, mergeMeals, mealRound } from './meals.js';
+import { mealArt } from './meal-art.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // 효과(움직임·색종이)는 이 사이트 설정으로 켜고 꺼요(기본 켜짐, 오른쪽 위 ✨ 버튼, 이 기기에 기억).
@@ -2955,8 +2972,9 @@ function drawReels(vals, spinning) {
   if (!spinning && document.activeElement?.matches?.('#mealReels select')) return; // 고르는 중엔 그대로
   const NAME = ['종류', '나라', '맵기'];
   $('#mealReels').innerHTML = MEAL_REELS.map((list, k) => {
-    const v = spinning ? vals[k] : MEAL_LOCK[k] ?? vals?.[k] ?? NAME[k];
-    return `<div class="reelcol"><div class="reel${MEAL_LOCK[k] ? ' locked' : ''}" aria-label="${v === NAME[k] ? v : NAME[k] + ' ' + esc(v)}"><span class="strip"><span>${MEAL_ICON[v] || ''} ${esc(v)}</span></span>${MEAL_LOCK[k] ? '<i class="lock">🔒</i>' : ''}</div>`
+    // 다른 사람이 돌린 결과도 위 칸에 그대로 보여요. 내가 고른 다음 조건은 아래 선택칸에 남아요.
+    const v = vals?.[k] ?? MEAL_LOCK[k] ?? NAME[k], locked = v === MEAL_LOCK[k];
+    return `<div class="reelcol"><div class="reel${locked ? ' locked' : ''}" aria-label="${v === NAME[k] ? v : NAME[k] + ' ' + esc(v)}"><span class="strip"><span>${MEAL_ICON[v] || ''} ${esc(v)}</span></span>${locked ? '<i class="lock">🔒</i>' : ''}</div>`
       + `<select class="reelsel${MEAL_LOCK[k] ? ' on' : ''}" data-mpick="${k}" aria-label="${NAME[k]} 고르기"${spinning ? ' disabled' : ''}><option value="">🎲 아무거나</option>${list.map(x => `<option value="${esc(x)}"${MEAL_LOCK[k] === x ? ' selected' : ''}>${MEAL_ICON[x]} ${esc(x)}</option>`).join('')}</select></div>`;
   }).join('');
 }
@@ -3031,6 +3049,10 @@ function dropBall(cands, i, rnd, done, mine) {
 }
 function playMeal(m, mine) {
   const room = S.room;
+  if (!$('#g-meal').hidden) {
+    const preload = new Image();
+    preload.src = `./meal-${mealArt(m.menu, m.reels[0]).sheet}.webp`;
+  }
   mealBusy = true; mealShown = null; renderMeal();
   spinReels(m.reels, seeded(m.t), () => dropBall(m.cands, m.i, seeded(m.t + 1), () => {
     mealBusy = false;
@@ -3053,22 +3075,24 @@ function renderMeal() {
   }
   $('#mealSpin').textContent = mealBusy ? '돌아가는 중…' : shown ? '🎰 다시 돌리기' : '🎰 돌리기';
   $('#mealRes').className = 'pick-res' + (shown && mealLanded === shown.t ? ' landed' : '');
-  $('#mealRes').innerHTML = mealBusy ? '<div class="res-big">두구두구…</div>' : shown
-    ? `<div class="res-big">오늘은 <b>${esc(shown.menu)}</b>!</div><span class="note" style="margin:0">${shown.reels.map(v => `${MEAL_ICON[v]} ${esc(v)}`).join(' · ')}${shown.by ? ` · ${esc(shown.by)}님이 돌렸어요` : ''} · <a class="linkbtn" href="https://map.naver.com/p/search/${encodeURIComponent(shown.menu)}" target="_blank" rel="noopener">📍 근처 찾기</a></span>`
-    : '<span class="note" style="margin:0">돌리면 슬롯 세 칸이 멈추고, 공이 떨어진 칸이 오늘 메뉴예요.</span>';
+  $('#mealTitle').hidden = $('#mealMap').hidden = !shown;
+  $('#mealTitle').innerHTML = shown ? `오늘은 <b>${esc(shown.menu)}</b>!` : '';
+  if (shown) $('#mealMap').href = 'https://map.naver.com/p/search/' + encodeURIComponent(shown.menu);
+  const art = $('#mealArt'), { sheet, cell } = mealArt(shown?.menu || '', shown?.reels[0]);
+  art.classList.toggle('idle', !shown);
+  art.style.backgroundImage = `url("./meal-${sheet}.webp")`;
+  art.style.backgroundPosition = `${cell % 6 * 20}% ${Math.floor(cell / 6) * 20}%`;
   // 원하는 조건 고르기: 줄마다 '아무거나'면 슬롯이 돌고, 값을 고르면 그 칸은 고정(🔒)돼요. 이 기기에 기억해요.
   const meals = allMeals();
   const left = meals.filter(m => mealFits(m, ...MEAL_LOCK)).length;
-  $('#mealPick').innerHTML = `맞는 메뉴 <b>${left}개</b> · ${!left ? '조건을 하나 풀어 보세요' : left === 1 ? '하나만 남았어요' : MEAL_LOCK.every(Boolean) ? '바로 공이 떨어져요' : '고른 조건은 고정돼요'}`;
+  $('#mealPick').textContent = `${left}개`;
   $('#mealSpin').disabled = mealBusy || !left;
   $('#mealUnlock').hidden = !MEAL_LOCK.some(Boolean);
   $('#mealUnlock').disabled = mealBusy;
-  $('#mealMeta').textContent = S.room ? `${curRoom()?.name || ''} · 같이 돌려요` : '이 화면에서만';
-  $('#mealNote').textContent = !S.room ? '방에 들어가 있으면 같은 방 친구 화면에서도 같이 돌아가요.'
-    : !ME.nick ? '닉네임을 정하면 돌릴 수 있어요(맨 위 방 줄). 친구가 돌리면 여기서도 같이 돌아가요.' : '같은 방 친구 화면에서도 같이 돌아가요.';
+  $('#mealMeta').textContent = S.room ? `👥 ${curRoom()?.name || ''}` : '👤 혼자';
   const hist = S.room ? S.meal?.hist || [] : [];
-  $('#mealHist').innerHTML = hist.map(h => `<li><time>${ago(h.t)}</time><b>${esc(h.menu)}</b><span class="note" style="margin:0">${esc(h.by || '')}</span></li>`).join('')
-    || `<li class="note" style="margin:0">${S.room ? '아직 이 방에서 돌린 적이 없어요.' : '방에 들어가 있으면 이 방에서 나온 메뉴가 여기 쌓여요.'}</li>`;
+  $('#mealHistory').hidden = !hist.length;
+  $('#mealHist').innerHTML = hist.map(h => `<li><time>${ago(h.t)}</time><b>${esc(h.menu)}</b><span class="note" style="margin:0">${esc(h.by || '')}</span></li>`).join('');
   renderMealAll(meals);
 }
 async function mealSpinNow() {
@@ -3592,6 +3616,9 @@ document.addEventListener('click', e => {
 // ---------- 버전 · 패치노트 ----------
 // 커밋해서 올릴 때마다 맨 위에 새 항목을 더해요(규칙은 CLAUDE.md). 오른쪽 위 버전은 맨 위 항목이에요.
 const NOTES = [
+  { v: '1.35.0', d: '2026-12-15', items: [
+    '🍚 밥 뭐 먹지에서 뽑힌 메뉴 아래에 음식 그림이 나와요. 근처 찾기는 다시 돌리기 옆에 있어요.',
+  ] },
   { v: '1.34.0', d: '2026-12-15', items: [
     '🍚 밥 뭐 먹지에 메뉴 218개를 더해 총 450개가 됐어요. 구이·튀김·볶음·찜·조림·전골·샐러드·죽과 동남아·인도·멕시코·중동 음식도 골라 보세요.',
     '조건에 맞는 메뉴가 하나여도 돌릴 수 있어요. 아무거나로 돌리면 모든 메뉴가 같은 확률로 나와요.',

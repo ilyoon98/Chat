@@ -33,9 +33,13 @@ http.createServer(async (req, res) => {
   }
   // 아이콘·미리보기 이미지
   const path = req.url.split('?')[0]; // favicon.svg?v=2처럼 뒤에 붙은 건 빼고 봐요
-  if (path === '/meals.js') {
+  if (path === '/meals.js' || path === '/meal-art.js') {
     res.setHeader('content-type', 'text/javascript; charset=utf-8');
-    return res.end(await readFile(new URL('./meals.js', import.meta.url)));
+    return res.end(await readFile(new URL('.' + path, import.meta.url)));
+  }
+  if (/^\/meal-[1-4]\.webp$/.test(path)) {
+    res.setHeader('content-type', 'image/webp');
+    return res.end(await readFile(new URL('.' + path, import.meta.url)));
   }
   const image = { '/favicon.svg': 'image/svg+xml', '/apple-touch-icon.png': 'image/png', '/og.png': 'image/png' }[path];
   if (image) { res.setHeader('content-type', image); return res.end(await readFile(new URL('.' + path, import.meta.url))); }
