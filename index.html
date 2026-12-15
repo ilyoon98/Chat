@@ -147,9 +147,53 @@ h1 em { font-style: normal; color: var(--gold); }
 #mealSpin { flex: 1; padding-inline: 12px; }
 #mealMap { display: inline-flex; justify-content: center; align-items: center; padding-inline: 14px; background: var(--sunk); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; font-weight: 700; font-size: 15px; text-decoration: none; white-space: nowrap; }
 #mealMap:hover, #mealMap:focus-visible { color: var(--gold); border-color: currentColor; }
-#mealRes { width: 100%; min-height: 152px; gap: 2px; justify-items: center; overflow-wrap: anywhere; }
-#mealArt { width: 112px; aspect-ratio: 1; background-size: 600% 600%; background-repeat: no-repeat; border-radius: 22%; filter: drop-shadow(0 5px 6px #0004); }
-#mealArt.idle { width: 126px; }
+#mealRes { position: relative; isolation: isolate; overflow: clip; overflow-clip-margin: 12px; width: 100%; min-height: 153px; gap: 2px; justify-items: center; align-content: end; overflow-wrap: anywhere; }
+/* 받침 → 미리 올린 음식 → 뚜껑. 대기 중에도 음식 자리와 버튼 높이를 유지해요. */
+#mealTray, #mealLid { position: absolute; bottom: -13px; left: calc(50% - 84px); width: 168px; height: 168px; pointer-events: none; }
+#mealTray { z-index: -1; filter: drop-shadow(0 5px 5px #0005); }
+#mealTray::before {
+  content: ''; position: absolute; inset: 39% 4.5% 19%; border-radius: 50%;
+  background: radial-gradient(ellipse closest-side, #665038 62%, #ba8c4c 81%, #f7d893 89%, #8c500e 91%, #ffdf86 95%, #8b4510 99%);
+  box-shadow: 0 3px 0 #6d390f, 0 5px 0 -1px #402819;
+}
+#mealArt { position: relative; width: 112px; height: 112px; border-radius: 22%; background-size: 600% 600%; background-repeat: no-repeat; filter: drop-shadow(0 5px 6px #0004); }
+#mealLid { z-index: 1; transform-origin: 50% 70%; filter: drop-shadow(0 3px 3px #371a0799); }
+#mealLid::before {
+  content: ''; position: absolute; inset: 0;
+  background: url('./meal-3.webp') 100% 100% / 600% 600% no-repeat;
+  /* 같은 그림의 금색 접시는 빼고 은색 돔만 들어 올려요. */
+  clip-path: polygon(15% 8%, 85% 8%, 87% 46%, 90% 54%, 90% 59%, 88% 63%, 82% 67%, 74% 71%, 63% 74%, 50% 75%, 37% 74%, 26% 71%, 18% 67%, 12% 63%, 10% 59%, 10% 54%, 13% 46%);
+}
+#mealRes:not(.served) #mealArt { clip-path: inset(100% 0 0); }
+#mealRes.served :is(#mealTray, #mealLid) { opacity: 0; }
+#mealRes.landed #mealTitle { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #mealRes.rolling #mealLid { animation: lidRattle .5s ease-in-out infinite; }
+  #mealRes.landed #mealLid { animation: lidLift .6s linear both; }
+  #mealRes.landed #mealTray { animation: trayAway .6s both; }
+  #mealRes.landed #mealArt { animation: uncoverMeal .6s linear both; }
+  #mealRes.landed #mealTitle { animation: mealName .2s .4s cubic-bezier(.23, 1, .32, 1) both; }
+}
+@keyframes lidRattle {
+  0%, 50%, 100% { transform: none; }
+  25% { transform: translate(-1px, -4px) rotate(-4deg); }
+  75% { transform: translate(1px, -4px) rotate(4deg); }
+}
+@keyframes lidLift {
+  0% { opacity: 1; transform: none; }
+  12% { opacity: 1; transform: translateY(2px) rotate(-2deg); }
+  50% { opacity: 1; transform: translate(13%, -18%) rotate(10deg); }
+  78% { opacity: .45; transform: translate(47%, -27%) rotate(26deg); }
+  100% { opacity: 0; transform: translate(68%, -28%) rotate(39deg); }
+}
+@keyframes trayAway { 0%, 30% { opacity: 1; } 80%, 100% { opacity: 0; } }
+@keyframes uncoverMeal {
+  0%, 12% { clip-path: inset(100% 0 0); transform: translateY(-17px) scale(.72); }
+  50% { clip-path: inset(12% 0 0); transform: translateY(-13px) scale(.85); }
+  60% { clip-path: inset(0); transform: translateY(-9px) scale(.9); }
+  90%, 100% { clip-path: inset(0); transform: none; }
+}
+@keyframes mealName { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 #mealUnlock { text-decoration: none; }
 @media (max-width: 370px) {
   #mealMap { padding-inline: 8px; font-size: 13px; }
@@ -749,7 +793,9 @@ li.match.picked { outline: 2px solid var(--bad); outline-offset: -2px; }
         <div class="pinball" id="mealBoard"></div>
         <div class="pick-res" id="mealRes" aria-live="polite">
           <div class="res-big" id="mealTitle" hidden></div>
+          <div id="mealTray" aria-hidden="true"></div>
           <div id="mealArt" aria-hidden="true"></div>
+          <div id="mealLid" aria-hidden="true"></div>
         </div>
         <div class="meal-actions">
           <a id="mealMap" target="_blank" rel="noopener" hidden>📍 근처 찾기</a>
@@ -2963,7 +3009,7 @@ $('#pickRes').addEventListener('click', e => { const b = e.target.closest('[data
 const allMeals = () => mergeMeals(S.meals);
 let MEAL_LOCK = [null, null, null]; try { const v = JSON.parse(localStorage.getItem(LS + ':mealLock') || 'null'); if (Array.isArray(v) && v.length === 3) MEAL_LOCK = v.map((x, i) => (MEAL_REELS[i].includes(x) ? x : null)); } catch {}
 const saveMealLock = () => { try { localStorage.setItem(LS + ':mealLock', JSON.stringify(MEAL_LOCK)); } catch {} };
-let mealSeen, mealBusy = false, mealLocal = null, mealShown = null, mealLanded = 0;
+let mealSeen, mealRolling = null, mealLocal = null, mealShown = null;
 // 결과 시각으로 정해지는 난수(mulberry32): 같은 결과면 어느 화면에서나 같은 슬롯 줄·같은 공 길
 function seeded(t) { let a = (Number(t) >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
 const REEL_H = 56;
@@ -3049,21 +3095,35 @@ function dropBall(cands, i, rnd, done, mine) {
 }
 function playMeal(m, mine) {
   const room = S.room;
-  if (!$('#g-meal').hidden) {
-    const preload = new Image();
-    preload.src = `./meal-${mealArt(m.menu, m.reels[0]).sheet}.webp`;
-  }
-  mealBusy = true; mealShown = null; renderMeal();
-  spinReels(m.reels, seeded(m.t), () => dropBall(m.cands, m.i, seeded(m.t + 1), () => {
-    mealBusy = false;
+  mealRolling = m; mealShown = null; renderMeal();
+  // 슬롯과 핀볼이 도는 동안 아래층에 놓은 음식 그림을 준비해요.
+  const preload = new Image();
+  preload.src = `./meal-${mealArt(m.menu, m.reels[0]).sheet}.webp`;
+  const ready = preload.decode().catch(() => {}); // 이미지를 못 받아도 메뉴 이름은 보여요.
+  spinReels(m.reels, seeded(m.t), () => dropBall(m.cands, m.i, seeded(m.t + 1), async () => {
+    if (!reduceMotion && !$('#g-meal').hidden) {
+      await Promise.race([ready, new Promise(resolve => setTimeout(resolve, 1000))]);
+    }
+    mealRolling = null;
     if (room !== S.room) return renderMeal();
-    mealShown = m; mealLanded = m.t; renderMeal();
-    if (mine) sfx('win'); burst($('#mealRes'), 'gold', true);
-    setTimeout(() => { if (mealLanded === m.t) mealLanded = 0; }, 1000);
+    mealShown = m; renderMeal();
+    if (mealShown !== m || $('#g-meal').hidden) return;
+    const motion = !reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (motion) $('#mealRes').classList.add('landed');
+    if (mine) sfx('win');
+    if (motion) setTimeout(() => {
+      if (mealShown === m && !$('#g-meal').hidden) burst($('#mealArt'), 'gold', false);
+    }, 350);
   }, mine), mine);
+}
+for (const event of ['animationend', 'animationcancel']) {
+  $('#mealLid').addEventListener(event, e => {
+    if (e.animationName === 'lidLift') $('#mealRes').classList.remove('landed');
+  });
 }
 function renderMeal() {
   const m = S.room ? S.meal : mealLocal;
+  const mealBusy = !!mealRolling;
   if (m && S.room && m.t !== mealSeen && !mealBusy) { mealSeen = m.t; return playMeal(m, m.mine); } // 방에 새 결과가 오면 같이 돌아요
   const shown = !mealBusy ? mealShown : null;
   if (!mealBusy) {
@@ -3074,14 +3134,22 @@ function renderMeal() {
     }
   }
   $('#mealSpin').textContent = mealBusy ? '돌아가는 중…' : shown ? '🎰 다시 돌리기' : '🎰 돌리기';
-  $('#mealRes').className = 'pick-res' + (shown && mealLanded === shown.t ? ' landed' : '');
+  const result = $('#mealRes');
+  result.classList.toggle('rolling', mealBusy);
+  result.classList.toggle('served', !!shown);
+  if (!shown || reduceMotion) result.classList.remove('landed');
   $('#mealTitle').hidden = $('#mealMap').hidden = !shown;
-  $('#mealTitle').innerHTML = shown ? `오늘은 <b>${esc(shown.menu)}</b>!` : '';
+  if ($('#mealTitle').dataset.menu !== (shown?.menu || '')) {
+    $('#mealTitle').dataset.menu = shown?.menu || '';
+    $('#mealTitle').innerHTML = shown ? `오늘은 <b>${esc(shown.menu)}</b>!` : '';
+  }
   if (shown) $('#mealMap').href = 'https://map.naver.com/p/search/' + encodeURIComponent(shown.menu);
-  const art = $('#mealArt'), { sheet, cell } = mealArt(shown?.menu || '', shown?.reels[0]);
-  art.classList.toggle('idle', !shown);
-  art.style.backgroundImage = `url("./meal-${sheet}.webp")`;
-  art.style.backgroundPosition = `${cell % 6 * 20}% ${Math.floor(cell / 6) * 20}%`;
+  const dish = mealRolling || shown;
+  if (dish) {
+    const art = $('#mealArt'), { sheet, cell } = mealArt(dish.menu, dish.reels[0]);
+    art.style.backgroundImage = `url("./meal-${sheet}.webp")`;
+    art.style.backgroundPosition = `${cell % 6 * 20}% ${Math.floor(cell / 6) * 20}%`;
+  }
   // 원하는 조건 고르기: 줄마다 '아무거나'면 슬롯이 돌고, 값을 고르면 그 칸은 고정(🔒)돼요. 이 기기에 기억해요.
   const meals = allMeals();
   const left = meals.filter(m => mealFits(m, ...MEAL_LOCK)).length;
@@ -3090,13 +3158,14 @@ function renderMeal() {
   $('#mealUnlock').hidden = !MEAL_LOCK.some(Boolean);
   $('#mealUnlock').disabled = mealBusy;
   $('#mealMeta').textContent = S.room ? `👥 ${curRoom()?.name || ''}` : '👤 혼자';
-  const hist = S.room ? S.meal?.hist || [] : [];
+  // 아직 열지 않은 음식은 최근 메뉴에도 미리 나오지 않아요.
+  const hist = S.room ? (S.meal?.hist || []).filter(h => !mealRolling || h.t < mealRolling.t) : [];
   $('#mealHistory').hidden = !hist.length;
   $('#mealHist').innerHTML = hist.map(h => `<li><time>${ago(h.t)}</time><b>${esc(h.menu)}</b><span class="note" style="margin:0">${esc(h.by || '')}</span></li>`).join('');
   renderMealAll(meals);
 }
 async function mealSpinNow() {
-  if (mealBusy) return;
+  if (mealRolling) return;
   const round = mealRound(allMeals(), MEAL_LOCK, rnd);
   if (!round) return toast('조건을 하나 풀어 보세요.');
   const { reels, cands } = round;
@@ -3174,7 +3243,7 @@ $('#mealUnlock').onclick = () => {
   MEAL_LOCK = [null, null, null]; mealShown = null; saveMealLock(); renderMeal();
 };
 $('#mealReels').addEventListener('change', e => {
-  const sel = e.target.closest('select[data-mpick]'); if (!sel || mealBusy) return;
+  const sel = e.target.closest('select[data-mpick]'); if (!sel || mealRolling) return;
   MEAL_LOCK[+sel.dataset.mpick] = sel.value || null; saveMealLock(); mealShown = null;
   sel.blur(); renderMeal(); // 조건을 바꾸면 슬롯에 고른 값이 보여요
 });
@@ -3616,6 +3685,9 @@ document.addEventListener('click', e => {
 // ---------- 버전 · 패치노트 ----------
 // 커밋해서 올릴 때마다 맨 위에 새 항목을 더해요(규칙은 CLAUDE.md). 오른쪽 위 버전은 맨 위 항목이에요.
 const NOTES = [
+  { v: '1.36.0', d: '2026-12-15', items: [
+    '🍚 밥 뭐 먹지에서 공이 도착하면 흔들리던 뚜껑이 열리면서 오늘의 메뉴가 나와요.',
+  ] },
   { v: '1.35.0', d: '2026-12-15', items: [
     '🍚 밥 뭐 먹지에서 뽑힌 메뉴 아래에 음식 그림이 나와요. 근처 찾기는 다시 돌리기 옆에 있어요.',
   ] },
